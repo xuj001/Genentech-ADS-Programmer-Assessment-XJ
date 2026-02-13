@@ -1,0 +1,17 @@
+.Rhistory
+.RData
+.Rproj.user/
+.DS_Store
+
+# secrets
+.Renviron
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# temp/cache
+tmp/
+cache/
