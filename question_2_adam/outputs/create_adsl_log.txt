@@ -1,0 +1,14 @@
+==== create_adsl.R START ====
+Timestamp: 2026-02-13 22:03:55 
+
+The default value of `ignore_seconds_flag` will change to "TRUE" in admiral
+1.4.0.
+ADSL created in memory.
+Dimensions:  306 x 31 
+Columns:  31 
+
+Wrote outputs:
+ - question_2_adam/outputs/adsl.csv
+ - question_2_adam/outputs/adsl.rds
+
+==== create_adsl.R COMPLETED SUCCESSFULLY ====
