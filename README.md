@@ -20,3 +20,13 @@ Examples:
 - Q3 table: `Rscript question_3_tlg/01_create_ae_summary_table.R > question_3_tlg/logs/question_3_table.log 2>&1`
 - Q3 plots: `Rscript question_3_tlg/02_create_visualizations.R > question_3_tlg/logs/question_3_plots.log 2>&1`
 - Q4: `python question_4_genai/clinical_trial_data_agent.py > question_4_genai/logs/question_4.log 2>&1`
+
+### Question 4: Clinical Trial Data Agent
+For detailed usage instructions, examples, and API reference, see [`question_4_genai/README.md`](question_4_genai/README.md).
+
+Quick start:
+```bash
+cd question_4_genai
+pip install -r requirements.txt
+python test_agent.py
+```
