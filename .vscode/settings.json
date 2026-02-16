@@ -1,0 +1,17 @@
+{
+  "python.defaultInterpreterPath": "/Users/xuanjiang/miniconda3/bin/python",
+  "python.analysis.extraPaths": ["/Users/xuanjiang/miniconda3/lib/python3.12/site-packages"],
+  "python.analysis.typeCheckingMode": "basic",
+
+  "r.rpath.mac": "/usr/local/bin/R",
+  "r.alwaysUseActiveTerminal": true,
+  "r.bracketedPaste": true,
+  "r.plot.useHttpgd": true,
+  "r.term.option": "integrated",
+  "r.lsp.enabled": true,
+  "r.lsp.diagnostics": true,
+  "files.associations": {
+    "*.R": "r",
+    "*.Rmd": "rmd"
+  }
+}

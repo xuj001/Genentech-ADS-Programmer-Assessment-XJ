@@ -1,7 +1,10 @@
-library(dplyr)
-library(ggplot2)
-library(forcats)
-library(scales)
+# load packages
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(forcats)
+  library(scales)
+})
 
 # Load ADaM datasets
 adsl <- pharmaverseadam::adsl
