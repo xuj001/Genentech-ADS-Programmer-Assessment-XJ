@@ -51,7 +51,7 @@ adsl <- adsl |>
 # Derive TRTSDTM/TRTSTMF(Datetime) from ex
 # (first exposure observation start date/time of trt) 
 
-ex_ext <- ex %>%
+ex_ext <- ex |>
   derive_vars_dtm(
     dtc = EXSTDTC,
     new_vars_prefix = "EXST",
@@ -67,7 +67,7 @@ ex_ext <- ex %>%
   )
 
 # merge to adsl 
-adsl <- adsl %>%
+adsl <- adsl |>
   derive_vars_merged(
     dataset_add = ex_ext,
     filter_add = (EXDOSE > 0 |
@@ -84,7 +84,7 @@ adsl <- adsl %>%
   )
 
 # merge LAST valid-dose exposure end datetime into ADSL as TRTEDTM (needed for LSTAVLDT)
-adsl <- adsl %>%
+adsl <- adsl |>
   derive_vars_merged(
     dataset_add = ex_ext,
     filter_add = (EXDOSE > 0 |
@@ -103,45 +103,45 @@ adsl <- adsl %>%
 
 # Derive candidate dates 
 ## 1. Vitals complete
-vs_last <- vs %>%
+vs_last <- vs |>
   derive_vars_dt(
     dtc = VSDTC,
     new_vars_prefix = "VS"
-  ) %>% 
+  ) |> 
   filter(
     !is.na(VSDT), 
     !(is.na(VSSTRESN) & is.na(VSSTRESC)) # valid vs result
-  ) %>%
-  group_by(!!!get_admiral_option("subject_keys")) %>%
+  ) |>
+  group_by(!!!get_admiral_option("subject_keys")) |>
   summarise(VS_LASTDT = max(VSDT), .groups = "drop")
 
 ## 2. AE onset complete
-ae_last <- ae %>%
+ae_last <- ae |>
   derive_vars_dt(
     dtc = AESTDTC,
     new_vars_prefix = "AES"
-  ) %>%
-  filter(!is.na(AESDT)) %>%
-  group_by(!!!get_admiral_option("subject_keys")) %>%
+  ) |>
+  filter(!is.na(AESDT)) |>
+  group_by(!!!get_admiral_option("subject_keys")) |>
   summarise(AE_LASTDT = max(AESDT), .groups = "drop")
 
 ## 3. disposition complete
-ds_last <- ds %>%
+ds_last <- ds |>
   derive_vars_dt(
     dtc = DSSTDTC,
     new_vars_prefix = "DSS"
-  ) %>%
-  filter(!is.na(DSSDT)) %>%
-  group_by(!!!get_admiral_option("subject_keys")) %>%
+  ) |>
+  filter(!is.na(DSSDT)) |>
+  group_by(!!!get_admiral_option("subject_keys")) |>
   summarise(DS_LASTDT = max(DSSDT), .groups = "drop")
 
 # Merge candidate dates and compute LSTAVLDT
 by_keys <- c("STUDYID", "USUBJID")
 
-adsl <- adsl %>%
-  left_join(vs_last, by = by_keys) %>%
-  left_join(ae_last, by = by_keys) %>%
-  left_join(ds_last, by = by_keys) %>%
+adsl <- adsl |>
+  left_join(vs_last, by = by_keys) |>
+  left_join(ae_last, by = by_keys) |>
+  left_join(ds_last, by = by_keys) |>
   mutate(
     ## 4. treatment complete
     TRT_LASTDT = as.Date(TRTEDTM),
@@ -159,7 +159,7 @@ adsl <- adsl %>%
       as.Date(LSTAVLDT_NUM, origin = "1970-01-01"),
       as.Date(NA)
     )
-  ) %>%
+  ) |>
   select(-VS_LASTDT, -AE_LASTDT, -DS_LASTDT, -TRT_LASTDT, -LSTAVLDT_NUM)
 cat("ADSL created in memory.\n")
 cat("Dimensions: ", paste(dim(adsl), collapse = " x "), "\n")
