@@ -1,3 +1,6 @@
+cat("==== 02_create_visualizations.R START ====\n")
+cat("Timestamp:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n\n")
+
 # load packages
 suppressPackageStartupMessages({
   library(dplyr)
@@ -113,3 +116,4 @@ ggsave(
   width = 8, height = 5, dpi = 300
 )
 
+cat("==== create_adsl.R COMPLETED SUCCESSFULLY ====\n")

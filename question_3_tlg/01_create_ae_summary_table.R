@@ -1,3 +1,6 @@
+cat("==== 01_create_ae_summary_table.R START ====\n")
+cat("Timestamp:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n\n")
+
 # load packages 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -71,3 +74,6 @@ gtsave(
   as_gt(tbl_teae),
   filename = file.path(out_dir, "ae_summary_table.html.html")
 )
+cat("==== 01_create_ae_summary_table.R COMPLETED SUCCESSFULLY ====\n")
+
+
