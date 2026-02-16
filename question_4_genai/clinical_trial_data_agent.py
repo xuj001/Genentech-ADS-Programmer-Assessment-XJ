@@ -14,21 +14,49 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # 1. Schema Definition – describe AE columns for the LLM
-# Schema for the LLM: column name -> human description 
-AE_SCHEMA = {
-    "AESEV": "Severity or intensity of the AE (e.g., MILD, MODERATE, SEVERE)",
-    "AETERM": "Reported / verbatim AE term or specific condition (e.g., Headache, Nausea, Erythema)",
-    "AEDECOD": "Dictionary-coded preferred term (standardized AE term)",
-    "AESOC": "System organ class / body system (e.g., Cardiac disorders, Skin, Gastrointestinal)",
-    "AEBODSYS": "Body system (similar to AESOC)",
-    "AEREL": "Relationship to treatment (e.g., RELATED, NOT RELATED, PROBABLE, POSSIBLE, REMOTE, NONE)",
-    "AEOUT": "Outcome (e.g., RECOVERED/RESOLVED, NOT RECOVERED/NOT RESOLVED)",
-    "AESER": "Serious AE flag (Y/N)",
-    "USUBJID": "Unique subject identifier",
+# Base descriptions; later we enrich with all unique values from the dataset.
+BASE_SCHEMA_DESCRIPTIONS = {
+    "AESEV": "Severity or intensity of the AE (e.g., MILD, MODERATE, SEVERE).",
+    "AETERM": "Reported / verbatim AE term or specific condition (e.g., Headache, Nausea, Erythema).",
+    "AEDECOD": "Dictionary-coded preferred term (standardized AE term).",
+    "AESOC": "System organ class / body system (e.g., Cardiac disorders, Skin, Gastrointestinal).",
+    "AEBODSYS": "Body system (similar to AESOC).",
+    "AEREL": "Relationship to treatment (e.g., RELATED, NOT RELATED, PROBABLE, POSSIBLE, REMOTE, NONE).",
+    "AEOUT": "Outcome (e.g., RECOVERED/RESOLVED, NOT RECOVERED/NOT RESOLVED).",
+    "AESER": "Serious AE flag (Y/N).",
+    "USUBJID": "Unique subject identifier.",
 }
 
+# This dict is what the LLM actually sees in the prompt. It will be updated
+# at runtime with full unique values from the loaded AE dataset.
+AE_SCHEMA = BASE_SCHEMA_DESCRIPTIONS.copy()
+
+
+def update_schema_from_dataframe(ae_df: pd.DataFrame) -> None:
+    """Make schema as comprehensive as possible by including all unique values for each AE column."""
+    global AE_SCHEMA
+    new_schema: dict[str, str] = {}
+    for col, base_desc in BASE_SCHEMA_DESCRIPTIONS.items():
+        if col in ae_df.columns:
+            uniques = (
+                ae_df[col]
+                .dropna()
+                .astype(str)
+                .unique()
+                .tolist()
+            )
+            uniques_sorted = sorted(uniques)
+            if uniques_sorted:
+                values_str = ", ".join(uniques_sorted)
+                new_schema[col] = f"{base_desc} Possible values in this dataset: {values_str}."
+            else:
+                new_schema[col] = base_desc
+        else:
+            new_schema[col] = f"{base_desc} (column not present in this dataset)."
+    AE_SCHEMA = new_schema
+
 # Columns we allow filtering on (subset of schema that exists in adae and is useful for filters)
-FILTERABLE_COLUMNS = list(AE_SCHEMA.keys())
+FILTERABLE_COLUMNS = list(BASE_SCHEMA_DESCRIPTIONS.keys())
 
 
 def _schema_for_prompt() -> str:
@@ -59,19 +87,55 @@ JSON output:"""
 def _mock_llm_parse(question: str) -> dict:
     """Fallback when no API key: simple heuristic so demo runs. Mapping guidance is in prompt; this only simulates LLM output."""
     q = question.lower()
-    if "severity" in q or "intensity" in q or "mild" in q or "moderate" in q or "severe" in q:
+    filters = []
+    
+    # Check for compound queries (multiple distinct conditions)
+    # Detect AETERM conditions (specific AE terms)
+    if "headache" in q:
+        filters.append({"target_column": "AETERM", "filter_value": "HEADACHE"})
+    if "erythema" in q:
+        filters.append({"target_column": "AETERM", "filter_value": "ERYTHEMA"})
+    
+    # Detect AESOC conditions (body systems) - use word boundaries to avoid false matches
+    if ("cardiac" in q or "heart" in q) and ("disorder" in q or "system" in q or "organ" in q):
+        filters.append({"target_column": "AESOC", "filter_value": "CARDIAC"})
+    elif "cardiac" in q or "heart" in q:
+        filters.append({"target_column": "AESOC", "filter_value": "CARDIAC"})
+    
+    if "skin" in q and ("disorder" in q or "system" in q or "tissue" in q):
+        filters.append({"target_column": "AESOC", "filter_value": "SKIN"})
+    elif "skin" in q:
+        filters.append({"target_column": "AESOC", "filter_value": "SKIN"})
+    
+    if "gastrointestinal" in q:
+        filters.append({"target_column": "AESOC", "filter_value": "GASTROINTESTINAL"})
+    
+    # Detect AESEV conditions (severity) - prioritize if severity/intensity mentioned
+    if "severity" in q or "intensity" in q:
         for level in ("SEVERE", "MODERATE", "MILD"):
             if level.lower() in q:
-                return {"target_column": "AESEV", "filter_value": level}
-        return {"target_column": "AESEV", "filter_value": "MODERATE"}
-    if "cardiac" in q or "heart" in q:
-        return {"target_column": "AESOC", "filter_value": "CARDIAC"}
-    if "skin" in q:
-        return {"target_column": "AESOC", "filter_value": "SKIN"}
-    if "headache" in q:
-        return {"target_column": "AETERM", "filter_value": "HEADACHE"}
-    if "erythema" in q:
-        return {"target_column": "AETERM", "filter_value": "ERYTHEMA"}
+                filters.append({"target_column": "AESEV", "filter_value": level})
+                break
+        if not any("AESEV" in str(f.get("target_column", "")) for f in filters):
+            filters.append({"target_column": "AESEV", "filter_value": "MODERATE"})
+    elif "mild" in q or "moderate" in q or "severe" in q:
+        for level in ("SEVERE", "MODERATE", "MILD"):
+            if level.lower() in q:
+                filters.append({"target_column": "AESEV", "filter_value": level})
+                break
+    
+    # Only return compound query if multiple DISTINCT conditions detected
+    # (e.g., both AETERM and AESOC, or AESEV and AESOC, etc.)
+    if len(filters) > 1:
+        # Check if filters are for different column types (not duplicates)
+        unique_cols = set(f["target_column"] for f in filters)
+        if len(unique_cols) > 1:
+            return {"filters": filters}
+    
+    # Single filter: return backward-compatible format
+    if len(filters) == 1:
+        return filters[0]
+    
     # Default: treat as AE term search
     return {"target_column": "AETERM", "filter_value": question.strip()}
 
@@ -129,6 +193,20 @@ class ClinicalTrialDataAgent:
         else:
             out = _mock_llm_parse(question)
 
+        # Handle compound query format (multiple filters)
+        if "filters" in out and isinstance(out["filters"], list):
+            # Validate and clean filters
+            cleaned_filters = []
+            for f in out["filters"]:
+                if "target_column" in f and "filter_value" in f:
+                    cleaned_filters.append({
+                        "target_column": str(f["target_column"]).strip(),
+                        "filter_value": str(f["filter_value"]).strip()
+                    })
+            if cleaned_filters:
+                return {"filters": cleaned_filters}
+        
+        # Single filter format (backward compatible)
         # Enforce required keys
         if "target_column" not in out:
             out["target_column"] = "AETERM"
@@ -139,12 +217,40 @@ class ClinicalTrialDataAgent:
     # 3. Execution – take LLM JSON and apply pandas filter
     def execute(self, ae_df: pd.DataFrame, llm_json: dict) -> pd.DataFrame:
         """
-        Applies filter from llm_json (target_column, filter_value) to ae_df.
-        Validates column exists; uses case-insensitive string contains for object cols; handles NA.
+        Applies filter(s) from llm_json to ae_df.
+        Supports both single filter: {"target_column": "...", "filter_value": "..."}
+        and compound filters: {"filters": [{"target_column": "...", "filter_value": "..."}, ...]}
+        Multiple filters are combined with AND logic.
         """
         if ae_df is None or ae_df.empty:
             return pd.DataFrame()
 
+        # Check for compound query format
+        if "filters" in llm_json and isinstance(llm_json["filters"], list):
+            # Apply multiple filters with AND logic
+            result = ae_df.copy()
+            for filter_item in llm_json["filters"]:
+                target = filter_item.get("target_column")
+                value = filter_item.get("filter_value")
+                if not target or value is None or (isinstance(value, str) and not value.strip()):
+                    continue
+                
+                if target not in result.columns:
+                    continue
+                
+                col = result[target]
+                if pd.api.types.is_numeric_dtype(col):
+                    try:
+                        val_num = float(value)
+                        mask = col == val_num
+                    except (ValueError, TypeError):
+                        mask = col.astype(str).str.contains(re.escape(str(value)), case=False, na=False)
+                else:
+                    mask = col.astype(str).str.contains(re.escape(str(value)), case=False, na=False)
+                result = result.loc[mask].copy()
+            return result
+        
+        # Single filter (backward compatible)
         target = llm_json.get("target_column")
         value = llm_json.get("filter_value")
         if not target or value is None or (isinstance(value, str) and not value.strip()):
@@ -188,6 +294,8 @@ def run_checks(ae_df: pd.DataFrame) -> bool:
     Verify parse_question and execute against expected results.
     Returns True if all checks pass.
     """
+    # Make sure schema reflects all unique AE values before testing
+    update_schema_from_dataframe(ae_df)
     agent = ClinicalTrialDataAgent(use_mock=True)
     ok = True
 
@@ -237,7 +345,11 @@ def main() -> None:
     ae_df = pd.read_csv(adae_path)
     print(f"Loaded adae: {ae_df.shape[0]} rows, {ae_df.shape[1]} columns\n")
 
-    # Optional: run verification checks first
+    # Refresh schema now that we know all unique AE values in this dataset
+    update_schema_from_dataframe(ae_df)
+
+    
+    # Run Verification Check 
     print("--- Checking parse_question & execute ---")
     if run_checks(ae_df):
         print("All checks passed.\n")
@@ -253,8 +365,9 @@ def main() -> None:
     print("Query 2: Which subjects had Cardiac disorders?")
     run_query(agent, ae_df, "Which subjects had Cardiac disorders?")
 
-    print("Query 3: Subjects with Erythema.")
+    print("Query 3: Show me ubjects with Erythema.")
     run_query(agent, ae_df, "Subjects with Erythema.")
+
 
 
 if __name__ == "__main__":
