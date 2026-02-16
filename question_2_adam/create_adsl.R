@@ -42,9 +42,18 @@ adsl <- adsl |>
       AGE > 50 ~ 3L
     )
   ) |>
-  # Derive ITTFL (randomized flag based on ARM)
+  # Derive ITTFL 
+  # ITTFL: randomized subjects only; Screen Failure -> N
+  # A screen failure patient is generally not considered part of the Intent-to-Treat (ITT) population. 
+  # The ITT population consists of patients who were randomized into the study, 
+  # whereas screen failures occur before randomization and enrollment, 
+  # because the patient did not meet the eligibility criteria
   mutate(
-    ITTFL = if_else(!is.na(ARM) & ARM != "", "Y", "N")
+    ITTFL = case_when(
+      is.na(ARM) | ARM == ""        ~ "N",
+      ARM == "Screen Failure"       ~ "N",
+      TRUE                          ~ "Y"
+    )
   )
 
 # ----------------------------------------------------------------
@@ -178,5 +187,3 @@ cat(" - question_2_adam/outputs/adsl.csv\n")
 cat(" - question_2_adam/outputs/adsl.rds\n\n")
 
 cat("==== create_adsl.R COMPLETED SUCCESSFULLY ====\n")
-
-
