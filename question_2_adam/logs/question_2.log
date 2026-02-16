@@ -1,6 +1,8 @@
 ==== create_adsl.R START ====
-Timestamp: 2026-02-13 22:03:55 
+Timestamp: 2026-02-16 19:52:04 
 
+The default value of `ignore_seconds_flag` will change to "TRUE" in admiral
+1.4.0.
 ADSL created in memory.
 Dimensions:  306 x 31 
 Columns:  31 

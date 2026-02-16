@@ -26,6 +26,57 @@ ds <- convert_blanks_to_na(ds)
 ae <- convert_blanks_to_na(ae)
 
 # ----------------------------------------------------------------
+# Derive RFICDTC (Date/Time of Informed Consent)
+#
+# NOTE:
+# The example pharmaverse SDTM DM dataset does not contain populated RFICDTC values, 
+# and the DS domain does not include an explicit "INFORMED CONSENT" disposition record.
+#
+# Therefore, as a pragmatic proxy for subject-level study entry,
+# I derived RFICDTC as the earliest observed study date across
+# VS (vitals), DS (disposition), and EX (exposure).
+#
+# This provides a reasonable baseline anchor date in the absence
+# of a true informed consent record.
+
+
+# Earliest VS date
+vs_first <- vs %>%
+  derive_vars_dt(dtc = VSDTC, new_vars_prefix = "VS") %>%
+  filter(!is.na(VSDT)) %>%
+  group_by(STUDYID, USUBJID) %>%
+  summarise(VS_FIRSTDT = min(VSDT), .groups = "drop")
+
+# Earliest DS date
+ds_first <- ds %>%
+  derive_vars_dt(dtc = DSSTDTC, new_vars_prefix = "DSS") %>%
+  filter(!is.na(DSSDT)) %>%
+  group_by(STUDYID, USUBJID) %>%
+  summarise(DS_FIRSTDT = min(DSSDT), .groups = "drop")
+
+# Earliest EX start date
+ex_first <- ex %>%
+  derive_vars_dt(dtc = EXSTDTC, new_vars_prefix = "EXST") %>%
+  filter(!is.na(EXSTDT)) %>%
+  group_by(STUDYID, USUBJID) %>%
+  summarise(EX_FIRSTDT = min(EXSTDT), .groups = "drop")
+
+# Merge candidates and assign earliest as RFICDTC if missing
+adsl <- adsl %>%
+  left_join(vs_first, by = c("STUDYID", "USUBJID")) %>%
+  left_join(ds_first, by = c("STUDYID", "USUBJID")) %>%
+  left_join(ex_first, by = c("STUDYID", "USUBJID")) %>%
+  mutate(
+    RFICDT_proxy = pmin(VS_FIRSTDT, DS_FIRSTDT, EX_FIRSTDT, na.rm = TRUE),
+    RFICDTC = if_else(
+      is.na(RFICDTC) & is.finite(as.numeric(RFICDT_proxy)),
+      format(RFICDT_proxy, "%Y-%m-%d"),
+      RFICDTC
+    )
+  ) %>%
+  select(-VS_FIRSTDT, -DS_FIRSTDT, -EX_FIRSTDT, -RFICDT_proxy)
+
+# ----------------------------------------------------------------
 # Derive AGEGR9 & AGEGR9N from adsl 
 adsl <- adsl |> 
   mutate(
@@ -59,7 +110,6 @@ adsl <- adsl |>
 # ----------------------------------------------------------------
 # Derive TRTSDTM/TRTSTMF(Datetime) from ex
 # (first exposure observation start date/time of trt) 
-
 ex_ext <- ex |>
   derive_vars_dtm(
     dtc = EXSTDTC,
@@ -187,3 +237,4 @@ cat(" - question_2_adam/outputs/adsl.csv\n")
 cat(" - question_2_adam/outputs/adsl.rds\n\n")
 
 cat("==== create_adsl.R COMPLETED SUCCESSFULLY ====\n")
+
